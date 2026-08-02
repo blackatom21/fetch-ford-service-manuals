@@ -8,8 +8,9 @@ import {
 import fetchSvg from "./fetchSvg";
 import { join, resolve } from "path";
 import { writeFile } from "fs/promises";
-import { sanitizeName } from "../utils";
+import { fileExists, sanitizeName } from "../utils";
 import fetchBasicPage from "./fetchBasicPage";
+import Manifest from "../manifest";
 
 export interface WiringFetchPageParams extends WiringFetchParams {
   vehicleId: string;
@@ -22,7 +23,8 @@ export default async function savePage(
     | (WiringTableOfContentsEntry & { Type: "Page" })
     | (WiringTableOfContentsEntry & { Type: "BasicPage" }),
   browserPage: Page,
-  folderPath: string
+  folderPath: string,
+  manifest: Manifest
 ): Promise<void> {
   // Need pageList per docNumber
   // Page lists for "Page" type documents is returned as ["001, "002", "003", etc]
@@ -40,15 +42,25 @@ export default async function savePage(
   );
 
   for (const subPage of pageList) {
-    console.log(`Saving page ${subPage} of ${doc.Title}...`);
-
     if (typeof subPage !== "string") {
+      console.log(`Saving page ${subPage.Text} of ${doc.Title}...`);
       // page is a BasicPagePageListItem, download PDF
       const pdfPath = join(folderPath, `${subPage.Text}.pdf`);
 
       await fetchBasicPage(pdfPath, params.book);
       continue;
     }
+
+    // The output filename depends on a header element inside the SVG, so it
+    // isn't knowable up front. Key on the document/page instead, which also
+    // means a completed page costs no request at all on a resumed run.
+    const pageKey = `wiring:${doc.Number}:${subPage}`;
+    if (manifest.isCompleteKey(pageKey)) {
+      console.log(`Skipping page ${subPage} of ${doc.Title} (already saved)`);
+      continue;
+    }
+
+    console.log(`Saving page ${subPage} of ${doc.Title}...`);
 
     const svg = await fetchSvg(
       doc.Number,
@@ -96,5 +108,8 @@ export default async function savePage(
       path: pdfPath,
       landscape: true,
     });
+
+    // Recorded only after both the SVG and the PDF have landed.
+    await manifest.markCompleteKey(pageKey);
   }
 }

@@ -9,6 +9,7 @@ export interface CLIArgs {
   doWiringDownload: boolean;
   doParamsValidation: boolean;
   doCookieTest: boolean;
+  doResume: boolean;
   saveHTML: boolean;
   ignoreSaveErrors: boolean;
 }
@@ -47,6 +48,11 @@ export default function processCLIArgs(): CLIArgs {
     },
     {
       name: "noCookieTest",
+      type: Boolean,
+      default: false,
+    },
+    {
+      name: "noResume",
       type: Boolean,
       default: false,
     },
@@ -115,6 +121,12 @@ export default function processCLIArgs(): CLIArgs {
             "Skip trying to log into PTS before downloading manuals.",
         },
         {
+          name: "noResume",
+          typeLabel: " ",
+          description:
+            "Re-download every file, ignoring files completed on a previous run. Default: false (resume enabled).",
+        },
+        {
           name: "saveHTML",
           typeLabel: " ",
           description:
@@ -158,6 +170,7 @@ export default function processCLIArgs(): CLIArgs {
       doWiringDownload: !options.noWiring,
       doParamsValidation: !options.noParamsValidation,
       doCookieTest: !options.noCookieTest,
+      doResume: !options.noResume,
       saveHTML: !!options.saveHTML,
       ignoreSaveErrors: !!options.ignoreSaveErrors,
     };

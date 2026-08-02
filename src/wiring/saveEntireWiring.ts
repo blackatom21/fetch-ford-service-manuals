@@ -13,13 +13,15 @@ import { FetchManualPageParams } from "../workshop/fetchManualPage";
 import savePage, { WiringFetchPageParams } from "./savePage";
 import saveConnector from "./saveConnector";
 import { saveLocIndex } from "./saveLocIndex";
+import Manifest from "../manifest";
 
 export default async function saveEntireWiring(
   path: string,
   fetchManualParams: FetchManualPageParams,
   fetchWiringParams: WiringFetchParams,
   toc: WiringTableOfContentsEntry[],
-  browserPage: Page
+  browserPage: Page,
+  manifest: Manifest
 ) {
   const wiringPath = join(path, "Wiring");
   try {
@@ -67,9 +69,15 @@ export default async function saveEntireWiring(
     };
 
     if (isPage(doc) || isBasicPage(doc)) {
-      await savePage(wiringFetchParams, doc, browserPage, sectionPath);
+      await savePage(wiringFetchParams, doc, browserPage, sectionPath, manifest);
     } else if (isConnectors(doc)) {
-      await saveConnector(wiringFetchParams, doc, browserPage, connectorPath);
+      await saveConnector(
+        wiringFetchParams,
+        doc,
+        browserPage,
+        connectorPath,
+        manifest
+      );
     } else if (isLocIndex(doc)) {
       await saveLocIndex(wiringFetchParams, doc, connectorPath);
     } else {

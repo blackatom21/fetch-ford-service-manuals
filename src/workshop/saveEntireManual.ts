@@ -4,7 +4,8 @@ import fetchManualPage, { FetchManualPageParams } from "./fetchManualPage";
 import client from "../client";
 import { Page } from "playwright";
 import { CLIArgs } from "../processCLIArgs";
-import saveStream, { sanitizeName } from "../utils";
+import saveStream, { fileExists, sanitizeName } from "../utils";
+import Manifest from "../manifest";
 
 export type SaveOptions = Pick<CLIArgs, "saveHTML" | "ignoreSaveErrors">;
 
@@ -13,7 +14,8 @@ export default async function saveEntireManual(
   toc: any,
   fetchPageParams: FetchManualPageParams,
   browserPage: Page,
-  options: SaveOptions
+  options: SaveOptions,
+  manifest: Manifest
 ) {
   const exploded = Object.entries(toc);
 
@@ -23,6 +25,13 @@ export default async function saveEntireManual(
     if (typeof docID === "string" && docID.length > 0) {
       // download and save document
       if (docID.startsWith("http") && docID.includes(".pdf")) {
+        const filePath = join(path, `/${docID.slice(docID.lastIndexOf("/"))}`);
+
+        if (manifest.isComplete(filePath) && (await fileExists(filePath))) {
+          console.log(`Skipping manual PDF ${name} (already downloaded)`);
+          continue;
+        }
+
         console.log(`Downloading manual PDF ${name} ${docID}`);
 
         try {
@@ -31,11 +40,8 @@ export default async function saveEntireManual(
             responseType: "stream",
           });
 
-          const filePath = join(
-            path,
-            `/${docID.slice(docID.lastIndexOf("/"))}`
-          );
           await saveStream(pdfReq.data, filePath);
+          await manifest.markComplete(filePath);
         } catch (e) {
           console.error(`Error saving file ${name} with url ${docID}: ${e}`);
         }
@@ -45,11 +51,6 @@ export default async function saveEntireManual(
         continue;
       }
 
-      console.log(
-        `Downloading manual page ${name} as ${
-          options.saveHTML ? "HTML, " : ""
-        }PDF (docID: ${docID})`
-      );
       let filename = sanitizeName(name);
       // 255 is the max filename length on most filesystems, but 200 should be enough regardless
       if (filename.length > 200) {
@@ -63,6 +64,19 @@ export default async function saveEntireManual(
 
         console.log(`-> Truncating filename, learn more in the README`);
       }
+
+      const pdfPath = join(path, `/${filename}.pdf`);
+
+      if (manifest.isComplete(pdfPath) && (await fileExists(pdfPath))) {
+        console.log(`Skipping manual page ${name} (already downloaded)`);
+        continue;
+      }
+
+      console.log(
+        `Downloading manual page ${name} as ${
+          options.saveHTML ? "HTML, " : ""
+        }PDF (docID: ${docID})`
+      );
 
       try {
         const pageHTML = await fetchManualPage({
@@ -82,8 +96,13 @@ export default async function saveEntireManual(
           'document.querySelectorAll("body > div > table > tbody > tr > td:nth-child(2)").forEach(e => e.remove())'
         );
         await browserPage.pdf({
-          path: join(path, `/${filename}.pdf`),
+          path: pdfPath,
         });
+
+        // Only recorded once the PDF is fully written, so a process killed
+        // mid-write leaves a truncated file that is NOT marked complete and
+        // therefore gets re-downloaded on the next run.
+        await manifest.markComplete(pdfPath);
       } catch (e) {
         if (options.ignoreSaveErrors) {
           console.error(
@@ -116,7 +135,8 @@ export default async function saveEntireManual(
         docID,
         fetchPageParams,
         browserPage,
-        options
+        options,
+        manifest
       );
     }
   }

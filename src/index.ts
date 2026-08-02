@@ -15,6 +15,7 @@ import processCLIArgs, { CLIArgs } from "./processCLIArgs";
 import fetchPre2003AlphabeticalIndex from "./pre-2003/fetchAlphabeticalIndex";
 import saveEntirePre2003AlphabeticalIndex from "./pre-2003/saveEntireAlphabeticalIndex";
 import client from "./client";
+import Manifest from "./manifest";
 import {
   USER_AGENT,
   SEC_CH_UA,
@@ -30,6 +31,7 @@ async function run({
   doWiringDownload,
   doParamsValidation,
   doCookieTest,
+  doResume,
   ...restArgs
 }: CLIArgs) {
   const config = await readConfig(configPath, doParamsValidation);
@@ -43,6 +45,10 @@ async function run({
       process.exit(1);
     }
   }
+
+  // Load (or start) the resume manifest. Must happen after the output
+  // directory exists, since the manifest lives inside it.
+  const manifest = await Manifest.load(outputPath, doResume);
 
   console.log("Processing cookies...");
   const rawCookieString = (await readFile(cookiePath, { encoding: "utf-8" }))
@@ -138,7 +144,7 @@ async function run({
       const browserPage = await context.newPage();
       await browserPage.route("FordEcat.jpg", (route) => route.abort());
 
-      await modernWorkshop(config, outputPath, browserPage, restArgs);
+      await modernWorkshop(config, outputPath, browserPage, restArgs, manifest);
     } else {
       console.log(
         "Downloading pre-2003 workshop manual, please see README for details..."
@@ -194,13 +200,16 @@ async function run({
       config.workshop,
       wiringParams,
       wiringToC,
-      wiringPage
+      wiringPage,
+      manifest
     );
   } else {
     console.log("Skipping wiring manual download.");
   }
 
   console.log("Manual downloaded, closing browser");
+  // Make sure any queued manifest writes land before we exit.
+  await manifest.flush();
   await context.close();
   await browser.close();
 }
@@ -209,7 +218,8 @@ async function modernWorkshop(
   config: Config,
   outputPath: string,
   browserPage: Page,
-  restArgs: any
+  restArgs: any,
+  manifest: Manifest
 ) {
   console.log("Downloading and processing table of contents...");
   const tocFetchParams: FetchTreeAndCoverParams = {
@@ -232,7 +242,8 @@ async function modernWorkshop(
     tableOfContents,
     config.workshop,
     browserPage,
-    restArgs
+    restArgs,
+    manifest
   );
 }
 
